@@ -1,5 +1,4 @@
-
-using CyberMonitor.App.Data;
+using CyberMonitor.App.Forms;
 
 namespace CyberMonitor.App
 {
@@ -9,37 +8,7 @@ namespace CyberMonitor.App
         static void Main()
         {
             ApplicationConfiguration.Initialize();
-
-            try
-            {
-                var context = new MongoDbContext();
-
-                bool connected = context.TestConnectionAsync()
-                    .GetAwaiter()
-                    .GetResult();
-
-                MessageBox.Show(
-                    connected
-                        ? "Conexión exitosa con MongoDB Atlas."
-                        : "No se pudo conectar con MongoDB Atlas.",
-                    "CyberMonitor",
-                    MessageBoxButtons.OK,
-                    connected ? MessageBoxIcon.Information
-                              : MessageBoxIcon.Error
-                );
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    ex.Message,
-                    "Error de conexión",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error
-                );
-            }
-
-            Application.Run(new Form1());
-            
+            Application.Run(new MainForm());
         }
     }
 }
