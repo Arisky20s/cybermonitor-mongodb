@@ -9,9 +9,14 @@ namespace CyberMonitor.App.Services
     {
         private readonly MongoDbContext _context;
 
-        public DetectionService(MongoDbContext context)
+        private readonly AuditService _auditService;
+
+        public DetectionService(
+            MongoDbContext context,
+            AuditService auditService)
         {
             _context = context;
+            _auditService = auditService;
         }
 
         public async Task<int> DetectBruteForceAsync()
@@ -63,8 +68,8 @@ namespace CyberMonitor.App.Services
 
                 try
                 {
-                    await _context.SecurityEvents.UpdateOneAsync(
-                        filterAlert,
+                    var result = await _context.SecurityEvents.UpdateOneAsync(
+                    filterAlert,
                         Builders<SecurityEvent>.Update
                             .SetOnInsert(e => e.EventType, alert.EventType)
                             .SetOnInsert(e => e.Description, alert.Description)
@@ -78,7 +83,25 @@ namespace CyberMonitor.App.Services
                             .SetOnInsert(e => e.AlertKey, alert.AlertKey),
                         new UpdateOptions { IsUpsert = true });
 
-                    alertsCreated++;
+                    if (result.UpsertedId != null)
+                    {
+                        alertsCreated++;
+
+                        var createdAlert = await _context.SecurityEvents
+                            .Find(filterAlert)
+                            .FirstOrDefaultAsync();
+
+                        string insertedId = createdAlert?.Id ?? alertKey;
+
+                        await _auditService.RegisterActionAsync(
+                            "SYSTEM",
+                            "CREATE",
+                            "SecurityEvent",
+                            insertedId,
+                            $"Automatic brute force detection. IP: {detection.Key}, " +
+                            $"Failed attempts: {detection.Count()}");
+
+                    }
                 }
                 catch (MongoWriteException ex) when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey)
                 {

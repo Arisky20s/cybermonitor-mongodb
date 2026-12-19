@@ -13,7 +13,10 @@ namespace CyberMonitor.App.Helpers
             var auditService = new AuditService(context);
             var eventService = new EventService(context, auditService);
             var statisticsService = new StatisticsService(context);
-            var detectionService = new DetectionService(context);
+
+            var detectionService = new DetectionService(
+                context,
+                auditService);
 
             // 1. Registrar un evento de prueba
             var testEvent = new SecurityEvent

@@ -14,7 +14,7 @@ namespace CyberMonitor.App.Forms
         private Label titleLabel = null!;
         private MongoDbContext? mongoContext;
         private StatisticsService? statisticsService;
-        private Label statsLabel = null!;
+        //private Label statsLabel = null!;
         private Label totalValue = null!;
         private Label highValue = null!;
         private Label criticalValue = null!;
@@ -141,17 +141,24 @@ namespace CyberMonitor.App.Forms
             criticalValue = AddStatCard("Critical Events", "Loading...", 490, 110);
             openValue = AddStatCard("Open Events", "Loading...", 720, 110);
 
-            if (statisticsService == null)
-            {
-                totalValue.Text = "No connection";
-                highValue.Text = "No connection";
-                criticalValue.Text = "No connection";
-                openValue.Text = "No connection";
-                return;
-            }
-
             try
             {
+                if (mongoContext == null || statisticsService == null)
+                {
+                    totalValue.Text = "Offline";
+                    highValue.Text = "Offline";
+                    criticalValue.Text = "Offline";
+                    openValue.Text = "Offline";
+
+                    MessageBox.Show(
+                        "MongoDB connection is not configured.",
+                        "Connection Error",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+
+                    return;
+                }
+
                 var stats = await statisticsService.GetGeneralStatisticsAsync();
 
                 totalValue.Text = stats["totalEvents"].ToString();
@@ -161,11 +168,45 @@ namespace CyberMonitor.App.Forms
             }
             catch (Exception ex)
             {
+                totalValue.Text = "Error";
+                highValue.Text = "Error";
+                criticalValue.Text = "Error";
+                openValue.Text = "Error";
+
                 MessageBox.Show(
-                    "Error loading dashboard statistics:\n" + ex.Message,
-                    "Dashboard Error",
+                    "Could not load dashboard data.\n" +
+                    "Check your MongoDB connection.\n\n" +
+                    ex.Message,
+                    "Connection Error",
                     MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                    MessageBoxIcon.Warning);
+            }
+        }
+        private async Task<bool> ReconnectMongoDBAsync()
+        {
+            try
+            {
+                mongoContext = new MongoDbContext();
+
+                bool connected = await mongoContext.TestConnectionAsync();
+
+                if (connected)
+                {
+                    statisticsService = new StatisticsService(mongoContext);
+                    return true;
+                }
+
+                mongoContext = null;
+                statisticsService = null;
+
+                return false;
+            }
+            catch
+            {
+                mongoContext = null;
+                statisticsService = null;
+
+                return false;
             }
         }
         private Label AddStatCard(string title, string value, int left, int top)
@@ -213,15 +254,15 @@ namespace CyberMonitor.App.Forms
 
             TextBox ipFilter = new TextBox
             {
-                Location = new Point(30, 85),
-                Size = new Size(200, 30),
+                Location = new Point(30, 100),
+                Size = new Size(190, 30),
                 PlaceholderText = "Search by IP..."
             };
 
             ComboBox severityFilter = new ComboBox
             {
-                Location = new Point(250, 85),
-                Size = new Size(150, 30),
+                Location = new Point(235,100),
+                Size = new Size(140, 30),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
 
@@ -234,14 +275,14 @@ namespace CyberMonitor.App.Forms
             Button searchButton = new Button
             {
                 Text = "Search",
-                Location = new Point(420, 82),
-                Size = new Size(100, 32)
+                Location = new Point(555, 98),
+                Size = new Size(100, 35)
             };
 
             ComboBox statusFilter = new ComboBox
             {
-                Location = new Point(540, 85),
-                Size = new Size(160, 30),
+                Location = new Point(390, 100),
+                Size = new Size(150, 30),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
 
@@ -254,14 +295,14 @@ namespace CyberMonitor.App.Forms
             Button updateButton = new Button
             {
                 Text = "Update Status",
-                Location = new Point(710, 82),
-                Size = new Size(130, 32)
+                Location = new Point(670, 98),
+                Size = new Size(150, 35)
             };
             Button registerButton = new Button
             {
                 Text = "+ New Event",
-                Location = new Point(30, 82),
-                Size = new Size(120, 32),
+                Location = new Point(30, 150),
+                Size = new Size(140, 35),
                 BackColor = Color.FromArgb(35, 55, 80),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat
@@ -269,30 +310,135 @@ namespace CyberMonitor.App.Forms
             Button detectButton = new Button
             {
                 Text = "Detect Threats",
-                Location = new Point(30, 115),
-                Size = new Size(120, 20),
+                Location = new Point(190, 140),
+                Size = new Size(140, 35),
                 BackColor = Color.FromArgb(180, 70, 50),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat
+            };
+            Button deleteButton = new Button
+            {
+                Text = "Delete Event",
+                Location = new Point(360, 150),
+                Size = new Size(140, 35),
+                BackColor = Color.Firebrick,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat
+            };
+            Button reconnectButton = new Button
+            {
+                Text = "Reconnect to MongoDB",
+                Location = new Point(30, 210),
+                Size = new Size(190, 40),
+                BackColor = Color.FromArgb(35, 55, 80),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat
+            };
+
+            reconnectButton.Click += async (sender, e) =>
+            {
+                reconnectButton.Enabled = false;
+                reconnectButton.Text = "Connecting...";
+
+                bool connected = await ReconnectMongoDBAsync();
+
+                reconnectButton.Enabled = true;
+                reconnectButton.Text = "Reconnect to MongoDB";
+
+                if (connected)
+                {
+                    MessageBox.Show("MongoDB connection restored!");
+
+                    await RefreshDashboardAsync();
+                }
+                else
+                {
+                    MessageBox.Show(
+                        "Could not connect to MongoDB Atlas.",
+                        "Connection Error",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                }
+            };
+
+            contentPanel.Controls.Add(reconnectButton);
+            deleteButton.Click += async (sender, e) =>
+            {
+                if (eventsGrid.SelectedRows.Count == 0)
+                {
+                    MessageBox.Show("Select an event first.");
+                    return;
+                }
+
+                var confirm = MessageBox.Show(
+                    "Are you sure you want to delete this event?",
+                    "Confirm deletion",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+
+                if (confirm != DialogResult.Yes)
+                    return;
+
+                try
+                {
+                    string id = eventsGrid.SelectedRows[0]
+                        .Cells["Id"].Value?.ToString() ?? "";
+
+                    if (string.IsNullOrWhiteSpace(id))
+                    {
+                        MessageBox.Show("Invalid event ID.");
+                        return;
+                    }
+
+                    var auditService = new AuditService(mongoContext!);
+                    var eventService = new EventService(mongoContext!, auditService);
+
+                    await eventService.DeleteEventAsync(id);
+
+                    MessageBox.Show("Event deleted successfully.");
+
+                    await LoadEvents();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Delete error: " + ex.Message);
+                }
             };
 
             detectButton.Click += async (sender, e) =>
             {
                 try
                 {
-                    var detectionService = new DetectionService(mongoContext!);
+                    var detectionService = new DetectionService(
+                        mongoContext!,
+                        new AuditService(mongoContext!));
 
-                    await detectionService.DetectBruteForceAsync();
+                    int alertsCreated =
+                        await detectionService.DetectBruteForceAsync();
 
-                    MessageBox.Show(
-                        "Threat detection completed.",
-                        "CyberMonitor");
+                    if (alertsCreated > 0)
+                    {
+                        MessageBox.Show(
+                            $"Detection completed!\n\n" +
+                            $"New alerts created: {alertsCreated}",
+                            "CyberMonitor");
+                    }
+                    else
+                    {
+                        MessageBox.Show(
+                            "Detection completed.\n\n" +
+                            "No new alerts were created. " +
+                            "There may be fewer than five recent failed attempts, " +
+                            "or the alert may already exist.",
+                            "CyberMonitor");
+                    }
 
                     await LoadEvents();
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("Detection error: " + ex.Message);
+                    MessageBox.Show(
+                        "Detection error: " + ex.Message);
                 }
             };
             registerButton.Click += async (sender, e) =>
@@ -316,8 +462,8 @@ namespace CyberMonitor.App.Forms
             };
             eventsGrid = new DataGridView
             {
-                Location = new Point(30, 135),
-                Size = new Size(850, 425),
+                Location = new Point(30, 155),
+                Size = new Size(850, 400),
                 BackgroundColor = Color.White,
                 ReadOnly = true,
                 AllowUserToAddRows = false,
@@ -335,6 +481,8 @@ namespace CyberMonitor.App.Forms
             contentPanel.Controls.Add(updateButton);
             contentPanel.Controls.Add(eventsGrid);
             contentPanel.Controls.Add(detectButton);
+            contentPanel.Controls.Add(deleteButton);
+
             async Task LoadEvents()
             {
                 try
@@ -413,7 +561,18 @@ namespace CyberMonitor.App.Forms
 
             await LoadEvents();
         }
+        private async Task RefreshDashboardAsync()
+        {
+            if (statisticsService == null)
+                return;
 
+            var stats = await statisticsService.GetGeneralStatisticsAsync();
+
+            totalValue.Text = stats["totalEvents"].ToString();
+            highValue.Text = stats["highEvents"].ToString();
+            criticalValue.Text = stats["criticalEvents"].ToString();
+            openValue.Text = stats["openEvents"].ToString();
+        }
         private async void ShowAudit()
         {
             ClearContent();

@@ -3,6 +3,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using CyberMonitor.App.Models;
+using System.Net;
 
 namespace CyberMonitor.App.Forms
 {
@@ -111,23 +112,63 @@ namespace CyberMonitor.App.Forms
 
         private void SaveEvent()
         {
-            string description = descriptionInput?.Text.Trim() ?? "";
+            string description = descriptionInput.Text.Trim();
+            string sourceIp = ipInput.Text.Trim();
+            string username = usernameInput.Text.Trim();
 
-            if (string.IsNullOrWhiteSpace(ipInput.Text) ||
+            // 1. Validar campos obligatorios
+            if (string.IsNullOrWhiteSpace(sourceIp) ||
                 string.IsNullOrWhiteSpace(description))
             {
                 MessageBox.Show(
-                    "Description and Source IP are required.");
+                    "Description and Source IP are required.",
+                    "Validation Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
                 return;
             }
 
+            // 2. Validar dirección IP
+            if (!IPAddress.TryParse(sourceIp, out IPAddress? parsedIp))
+            {
+                MessageBox.Show(
+                    "Enter a valid IP address.",
+                    "Validation Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            // 3. Validar longitud de descripción
+            if (description.Length > 500)
+            {
+                MessageBox.Show(
+                    "Description cannot exceed 500 characters.",
+                    "Validation Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            // 4. Validar longitud del username
+            if (username.Length > 100)
+            {
+                MessageBox.Show(
+                    "Username cannot exceed 100 characters.",
+                    "Validation Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            // 5. Crear evento
             CreatedEvent = new SecurityEvent
             {
                 EventType = typeInput.Text,
                 Description = description,
-                SourceIp = ipInput.Text.Trim(),
-                Username = string.IsNullOrWhiteSpace(usernameInput.Text)
-                    ? null : usernameInput.Text.Trim(),
+                SourceIp = parsedIp!.ToString(),
+                Username = string.IsNullOrWhiteSpace(username)
+                    ? null : username,
                 Severity = severityInput.Text,
                 Status = "OPEN",
                 Timestamp = DateTime.UtcNow
